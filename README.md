@@ -109,7 +109,7 @@ rc, hits = guarded_scan(scan, [root], [("deep/sub/needle-7f3a.log", b"SECRET")],
 sys.exit(rc)  # 0 = hits is trustworthy (empty means none), 2 = do not report zero hits
 ```
 
-Make each needle look like the files you are looking for: same extension, same folder depth, and inside the same kind of container (for example a zip archive, if your scanner opens archives). A needle that differs from them can slip past a filter that would skip the real files, so the check passes while the real search is broken. If your scan filters in several ways (extension, folder, symlinks, archives), plant one needle for each. Give needles unique file names (see Limitations). The gate never overwrites an existing file. It removes its needles and any folders it created for them, also when planting fails partway through.
+Make each needle look like the files you are looking for: same extension, same folder depth, and inside the same kind of container (for example a zip archive, if your scanner opens archives). A needle that differs from them can slip past a filter that would skip the real files, so the check passes while the real search is broken. If your scan filters in several ways (extension, folder, symlinks, archives), plant one needle for each. Give needles unique file names (see Limitations). The gate never overwrites an existing file: it creates each needle exclusively, so a file or link already at the needle path makes it reject the scan. It removes its needles and any folders it created for them, also when planting fails partway through.
 
 ## Self-test
 
@@ -123,7 +123,7 @@ Expected: the last line is `RESULT: PASS (15/15)` and the exit code is 0. The se
 python scripts/scan_gate_selftest.py
 ```
 
-Expected: the last line is `SELFTEST cases=21 failed=0` and the exit code is 0. It covers a working scanner, a filter that skips the needle (`NOT_REACHED`), a matching rule that misses it (`NOT_DETECTED`), the cap, an occupied needle path, four cleanup cases (including a needle write that fails halfway), and that every message is plain ASCII, so it prints on consoles with a legacy code page.
+Expected: the last line is `SELFTEST cases=23 failed=0` on Windows and `SELFTEST cases=24 failed=0` on Linux, and the exit code is 0 (one case uses a symlink and runs only on POSIX). It covers a working scanner, a filter that skips the needle (`NOT_REACHED`), a matching rule that misses it (`NOT_DETECTED`), the cap, an occupied needle path, four cleanup cases (including a needle write that fails halfway), three cases that existing files and links are never overwritten or deleted (a `..` needle path, a broken symlink, a file created right after the existence check), and that every message is plain ASCII, so it prints on consoles with a legacy code page.
 
 ## Limitations
 
