@@ -1,12 +1,10 @@
 # mutation-gate-verify
 
-Check that a gate, checker, or regression test can actually fail.
+A Claude Code [Agent Skill](https://code.claude.com/docs/en/skills) that makes the agent prove a gate, checker, or regression test can actually fail before it claims "this check catches X".
 
-A gate that never fails proves nothing. This tool changes one piece of text in a file on purpose (a "mutation") and runs your gate command. A useful gate should fail. Then the tool puts the original bytes back and runs the gate again. You get a clear verdict for each step, instead of seeing a passing test run and hoping the change was applied.
+When an agent writes a new check, it usually reports success because the check passes. A check that never fails proves nothing. `SKILL.md` tells the agent when to test a check this way, and what to rule out before blaming the check for a missed mutation: a cache that hides the change, a mutation that breaks syntax instead of meaning, or a check that compares two different populations.
 
-It works with any gate that is a shell command where exit code 0 means pass: a linter rule, a data-consistency script, a CI check, a self-test. Ordinary mutation-testing tools such as mutmut or Stryker change your product code to test your unit tests. This tool is aimed at the scripts that decide pass or fail.
-
-It is also packaged as an [Agent Skill](https://code.claude.com/docs/en/skills) for Claude Code (`SKILL.md`). The skill tells the agent when to run the tool, and what to check before treating a missed mutation as a gate defect.
+The skill uses a small standalone tool that also works without Claude Code. It changes one piece of text in a file on purpose (a "mutation") and runs your gate command. A useful gate should fail. Then the tool puts the original bytes back and runs the gate again, and gives a verdict for each step. It works with any gate that is a shell command where exit code 0 means pass: a linter rule, a data-consistency script, a CI check, a self-test. Ordinary mutation-testing tools such as mutmut or Stryker change your product code to test your unit tests; this tool is aimed at the scripts that decide pass or fail.
 
 ## Install
 
@@ -20,7 +18,7 @@ python scripts/selftest.py
 
 The last command runs the built-in self-test (see [Self-test](#self-test)). It needs no files of your own.
 
-To use the tool as a Claude Code skill, put the folder at `.claude/skills/mutation-gate-verify/` in your project, or at `~/.claude/skills/mutation-gate-verify/` for all projects.
+To use it as a Claude Code skill, put the folder at `.claude/skills/mutation-gate-verify/` in your project, or at `~/.claude/skills/mutation-gate-verify/` for all projects.
 
 ## Usage
 
