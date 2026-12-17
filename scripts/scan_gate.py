@@ -57,9 +57,10 @@ directories intact. If cleanup fails, the gate prints the remaining paths and re
 Limitations
 -----------
 - The gate uses `open` audit events to tell whether the scanner reached a needle.
-  It misses reads through `mmap` or an external process (`subprocess`) and reports
-  NOT_REACHED. This is a false positive. Such scanners need another way to prove
-  that they reached the needle.
+  `open()` and `os.open()` raise it (an `mmap` made after `open()` counts too). It
+  misses reads in an external process (`subprocess`) or inside C libraries that open
+  files themselves, and reports NOT_REACHED. This is a false positive. Such scanners
+  need another way to prove that they reached the needle.
 - Python **does not allow audit hooks to be removed**. Once installed, the hook stays
   for the lifetime of the process. A flag toggles recording. This is acceptable for
   a one-off scanner process.

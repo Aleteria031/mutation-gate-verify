@@ -6,7 +6,7 @@ When an agent writes a new check, it usually reports success because the check p
 
 The skill uses a small standalone tool that also works without Claude Code. It changes one piece of text in a file on purpose (a "mutation") and runs your gate command. A useful gate should fail. Then the tool puts the original bytes back and runs the gate again, and gives a verdict for each step. It works with any gate that is a shell command where exit code 0 means pass: a linter rule, a data-consistency script, a CI check, a self-test. Ordinary mutation-testing tools such as mutmut or Stryker change your product code to test your unit tests; this tool is aimed at the scripts that decide pass or fail.
 
-The repository also includes `scan_gate`, a companion for search scripts: before a scan may report "zero hits", it must find sample files planted in the search area (see [Checking a "zero hits" scan](#checking-a-zero-hits-scan-scan_gate)).
+The repository also includes `scan_gate`, a companion for search scripts: before a scan may report "zero hits", it must find sample files planted in the search area (see [Checking a "zero hits" scan](#checking-a-zero-hits-scan-scan_gate)). Both tools guard against a check that passes without having looked. The mutation tool is a command-line tool for any gate command; `scan_gate` is a Python function you call from your own Python search script. `SKILL.md` covers only the mutation tool.
 
 ## Install
 
@@ -69,19 +69,31 @@ python scripts/staged_mutations.py --source path/to/checker.py --out tmp/checker
 
 ### Checking a "zero hits" scan: scan_gate
 
-`scripts/scan_gate.py` covers the opposite case: a one-off search script that reports "nothing found". Zero hits can mean the thing is absent, or that the script never looked in the right place. It plants needle files (samples it should find) inside the search area, runs your scan, and removes the needles. If the scan missed a needle, the gate refuses to report a result (rc 2) and says why:
+`scripts/scan_gate.py` is for a one-off search script that reports "nothing found". Zero hits can mean the thing is absent, or that the script never looked in the right place. The gate plants needle files (sample files the scan should find) inside the search area, runs your scan, and removes the needles. If the scan missed a needle, the gate refuses to give a result and says why:
 
 - `NOT_REACHED`: the scan never opened the needle file. The file walk or a filter (extension, folder, symlink) skipped it. Fix the walk, not the matching rule.
 - `NOT_DETECTED`: the scan opened the needle but did not report it. Only then is the matching rule suspect.
 
-These two failures print the same thing in a plain scan (zero hits), so they are easy to mistake for each other. Only after every needle is found does the gate run the scan again without needles and return the real hits. It also rejects a run with no needles, and a result list that reaches a `cap` you set (`TRUNCATED`), because a cut-off list cannot show that something is absent.
+These two failures print the same thing in a plain scan (zero hits), so they are easy to mistake for each other. Only after every needle is found does the gate run the scan again without needles and return the real hits.
+
+Call it as `rc, hits = guarded_scan(scan_fn, targets, needles, root, cap=None, out=print, hit_repr=str)`:
+
+- `scan_fn(target)` is your scanner. It returns a list of hits; each hit should name the file it found, as a path string.
+- `targets` is the list of things to pass to `scan_fn`, one call each (usually one folder).
+- `needles` is a list of `(relative_path, file_bytes)` pairs. `root` is the folder the relative paths start from; it must be inside the area your scan covers. Often `targets` is `[root]`, which is why the example passes `root` twice.
+- `cap` is the most hits your scanner can return, if it stops early. When the hit count reaches `cap`, the gate reports `TRUNCATED`, because a list that was cut off cannot show that nothing was missed.
+- `out` receives each report line; by default it prints to stdout.
+
+The return code is 0 when every needle was found; then `hits` holds the real hits, and an empty list is a result you can report. The return code is 2 when the gate refuses: a needle was missed, no needles were given, a needle path is already taken, or cleanup failed (`hits` is empty), or the hit count reached `cap` (`hits` holds the cut-off list). There are no other return codes; an exception raised by `scan_fn` is passed on to you after the needles are removed.
+
+This example assumes you run it from the repository root (otherwise point `sys.path` at the `scripts` folder) and that `logs` is the existing folder you want to search:
 
 ```python
 import os, sys
-sys.path.insert(0, "scripts")
+sys.path.insert(0, "scripts")  # folder that contains scan_gate.py
 from scan_gate import guarded_scan
 
-def scan(root):  # your scanner: returns hits that name the file
+def scan(root):  # your scanner: returns the paths of matching files
     hits = []
     for d, _, files in os.walk(root):
         for f in files:
@@ -92,12 +104,12 @@ def scan(root):  # your scanner: returns hits that name the file
                         hits.append(p)
     return hits
 
-root = "logs"
-rc, hits = guarded_scan(scan, [root], [("deep/sub/needle.log", b"SECRET")], root)
-sys.exit(rc)  # 2 = do not report zero hits
+root = "logs"  # replace with the folder you search
+rc, hits = guarded_scan(scan, [root], [("deep/sub/needle-7f3a.log", b"SECRET")], root)
+sys.exit(rc)  # 0 = hits is trustworthy (empty means none), 2 = do not report zero hits
 ```
 
-Give each needle the same traits as the files you are looking for: extension, folder depth, container. A needle that differs from them tests the filter, not the scanner, and a control that always passes gives false comfort. Use one needle for each filter layer. The gate never overwrites an existing file. It removes its needles and any folders it created for them, also when planting fails partway through.
+Make each needle look like the files you are looking for: same extension, same folder depth, and inside the same kind of container (for example a zip archive, if your scanner opens archives). A needle that differs from them can slip past a filter that would skip the real files, so the check passes while the real search is broken. If your scan filters in several ways (extension, folder, symlinks, archives), plant one needle for each. Give needles unique file names (see Limitations). The gate never overwrites an existing file. It removes its needles and any folders it created for them, also when planting fails partway through.
 
 ## Self-test
 
@@ -111,7 +123,7 @@ Expected: the last line is `RESULT: PASS (15/15)` and the exit code is 0. The se
 python scripts/scan_gate_selftest.py
 ```
 
-Expected: the last line is `SELFTEST cases=21 failed=0` and the exit code is 0. It covers a working scanner, a filter that skips the needle (`NOT_REACHED`), a matching rule that misses it (`NOT_DETECTED`), the cap, an occupied needle path, four cleanup cases (including a needle write that fails halfway), and plain-ASCII messages.
+Expected: the last line is `SELFTEST cases=21 failed=0` and the exit code is 0. It covers a working scanner, a filter that skips the needle (`NOT_REACHED`), a matching rule that misses it (`NOT_DETECTED`), the cap, an occupied needle path, four cleanup cases (including a needle write that fails halfway), and that every message is plain ASCII, so it prints on consoles with a legacy code page.
 
 ## Limitations
 
@@ -119,9 +131,10 @@ Expected: the last line is `SELFTEST cases=21 failed=0` and the exit code is 0. 
 - Restoring the file does not undo other side effects of your gate command, such as markers or caches it writes.
 - Only plain literal find/replace is supported. There is no automatic mutant generation.
 - A caught mutation shows that the gate can fail. It does not show that the gate compares the right things. `SKILL.md` section 2 lists four manual questions for that.
-- scan_gate tells whether the scanner reached a needle from Python's `open` audit events. A scanner that reads files through `mmap` or another process (`subprocess`) gets `NOT_REACHED` even when it read the file; such a scanner needs another proof of reach.
+- scan_gate tells whether the scanner reached a needle from Python's `open` audit events, raised by `open()` and `os.open()` (reading through `mmap` after `open()` also counts). It cannot see reads done in another process (`subprocess`) or inside C libraries that open files themselves, and a scan that only looks at file names never opens anything. These scanners get `NOT_REACHED` even when they looked at the file; they need another proof that they reached it.
 - scan_gate installs an audit hook, and Python cannot remove one. The hook stays for the rest of the process (it only records while a scan runs). Run it in a short-lived script process.
-- scan_gate counts a needle as found when a hit, turned into text, contains the needle's path or file name. If your hits look different, pass a converter as `hit_repr`.
+- scan_gate counts a needle as found when a hit, turned into text, contains the needle's relative path or file name. A real file with the same name elsewhere can make a missed needle look found, so give needles unique names. If your hits are not path strings, pass `hit_repr`, a function that turns one hit into a string.
+- If the process is killed during the first pass, the needles and their folders stay in the search area and must be removed by hand. Other programs that read the search area during a scan can see the needles.
 - Tested with Python 3.14 on Windows (cmd, PowerShell, Git Bash) and on Linux (WSL2, self-test only). macOS is not tested.
 
 ## License
