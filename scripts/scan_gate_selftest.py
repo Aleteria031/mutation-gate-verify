@@ -9,7 +9,9 @@ the gate can tell them apart.
   False negative = The gate rejects a working scanner, making the tool unusable.
 
 The cleanup cases in section 8 check that nothing is left behind when planting fails
-partway through or when a successful scan uses a new directory for the needle.
+partway through or when a successful scan uses a new directory for the needle. Cases
+R5 to R7 check that existing files and links are never overwritten or deleted (R6 runs
+on POSIX only, so the case count is one higher there).
 
 Run `python scripts/scan_gate_selftest.py`. The last line reads `SELFTEST cases=N failed=M`.
 Exit code 0 means all cases passed.
@@ -150,7 +152,7 @@ class _HalfWriter:
 
 def _failing_open(path, mode="r", *a, **k):
     fh = builtins.open(path, mode, *a, **k)
-    return _HalfWriter(fh) if "w" in mode else fh
+    return _HalfWriter(fh) if ("w" in mode or "x" in mode) else fh
 
 
 def residue_case(needles, inject_write_failure=False, scan=scan_good):
@@ -232,6 +234,39 @@ def main():
     check("R3 Later collision also clears new nested directories", rc_r3 == REJECT and not d3)
     rc_r4, d4 = residue_case([("fresh/n1.log", MARK)])
     check("R4 Successful scan removes the new needle directory", rc_r4 == 0 and not d4)
+
+    # Existing files are protected: cleanup removes only what the gate created.
+    vroot = make_tree()
+    victim = os.path.join(vroot, "sub", "victim.log")
+    with io.open(victim, "wb") as fh:
+        fh.write(b"keep me\n")
+    rc_v, _ = guarded_scan(scan_good, [vroot], [("sub/missing/../victim.log", MARK)],
+                           vroot, out=quiet)
+    with io.open(victim, "rb") as fh:
+        check("R5 A '..' needle aimed at an existing file is rejected",
+              rc_v == REJECT and fh.read() == b"keep me\n")
+    if os.name == "posix":                      # creating symlinks needs no privilege here
+        link = os.path.join(vroot, "sub", "loop.log")
+        os.symlink("loop.log", link)
+        rc_l, _ = guarded_scan(scan_good, [vroot], [("sub/loop.log", MARK)], vroot, out=quiet)
+        check("R6 An existing broken symlink is left in place",
+              rc_l == REJECT and os.path.islink(link))
+
+    # R7 Race: another process creates a file right after the existence check.
+    #    Simulated by disabling the check; a non-exclusive create would overwrite
+    #    that file and then delete it during cleanup.
+    race = os.path.join(vroot, "sub", "race.log")
+    with io.open(race, "wb") as fh:
+        fh.write(b"created meanwhile\n")
+    real_exists = os.path.exists
+    os.path.exists = lambda _p: False
+    try:
+        rc_race, _ = guarded_scan(scan_good, [vroot], [("sub/race.log", MARK)], vroot, out=quiet)
+    finally:
+        os.path.exists = real_exists
+    with io.open(race, "rb") as fh:
+        check("R7 A file created after the check is neither overwritten nor deleted",
+              rc_race == REJECT and fh.read() == b"created meanwhile\n")
 
     # 9) Messages go to the caller's console, whose encoding may be ASCII or a legacy
     #    code page, so every message the gate prints must be plain ASCII.

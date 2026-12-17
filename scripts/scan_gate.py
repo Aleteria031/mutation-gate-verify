@@ -103,8 +103,12 @@ def _record_off():
     return set(_OPENED)
 
 
-def _makedirs_tracked(d):
-    """Create missing directories down to d, parents first, and return the list of new directories."""
+def _makedirs_tracked(d, made):
+    """Create missing directories down to d, parents first, appending each one to made.
+
+    Appending to the caller's list as we go keeps directories already created on the
+    cleanup list even if creating a deeper one fails.
+    """
     missing = []
     cur = os.path.abspath(d)
     while not os.path.isdir(cur):
@@ -113,11 +117,9 @@ def _makedirs_tracked(d):
         if parent == cur:
             break
         cur = parent
-    made = []
     for p in reversed(missing):
         os.mkdir(p)
         made.append(p)
-    return made
 
 
 def _sweep(paths, dirs=()):
@@ -156,9 +158,16 @@ def _plant(root, needles):
                 raise FileExistsError("A file already exists at the needle path: %s" % p)
             d = os.path.dirname(p)
             if d:
-                made_dirs.extend(_makedirs_tracked(d))
-            planted.append(os.path.realpath(p))   # Track before writing so cleanup includes partial files.
-            with open(p, "wb") as fh:
+                _makedirs_tracked(d, made_dirs)
+            # Exclusive create ("xb"): if a file or link (even a broken one) is already
+            # there, or another process creates one right after the check above, this
+            # raises FileExistsError. Nothing is overwritten, so no one else's file can
+            # end up on the cleanup list. Track the path after creating it and before
+            # writing: partial files are cleaned up, and a path that was never created is
+            # never tracked. (Tracking before creation let a needle like
+            # "missing/../victim" resolve to an existing file and delete it.)
+            with open(p, "xb") as fh:
+                planted.append(os.path.realpath(p))
                 fh.write(blob)
     except BaseException as e:
         left = _sweep(planted, made_dirs)
