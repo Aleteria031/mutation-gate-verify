@@ -6,11 +6,11 @@ A gate that never fails proves nothing. This tool changes one piece of text in a
 
 It works with any gate that is a shell command where exit code 0 means pass: a linter rule, a data-consistency script, a CI check, a self-test. Ordinary mutation-testing tools such as mutmut or Stryker change your product code to test your unit tests. This tool is aimed at the scripts that decide pass or fail.
 
-It is also packaged as an [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills) for Claude Code (`SKILL.md`). The skill tells the agent when to run the tool, and what to check before treating a missed mutation as a gate defect.
+It is also packaged as an [Agent Skill](https://code.claude.com/docs/en/skills) for Claude Code (`SKILL.md`). The skill tells the agent when to run the tool, and what to check before treating a missed mutation as a gate defect.
 
 ## Install
 
-Requirements: Python 3, standard library only. Tested only with Python 3.14 on Windows; older versions and other systems have not been checked.
+Requirements: Python 3, standard library only. Tested with Python 3.14 on Windows and on Linux (WSL2); older versions and macOS have not been checked.
 
 ```
 git clone https://github.com/Aleteria031/mutation-gate-verify.git
@@ -47,7 +47,7 @@ Details:
 - `--find` is a literal string. Every occurrence in the file is replaced. If there is no occurrence, S1 fails.
 - The gate command runs in the directory you start the tool from.
 - Use `--expect-text` whenever you can. Without it, a gate that crashes for an unrelated reason (for example an import error) also counts as "caught".
-- `--shell` picks the shell for the gate command: `cmd` on Windows and `bash` elsewhere by default (the non-Windows default is untested). Use `--shell bash` for POSIX one-liners on Windows. The tool reports "command not found" separately from "gate failed", so a wrong shell is not mistaken for a failing gate.
+- `--shell` picks the shell for the gate command: `cmd` on Windows and `bash` elsewhere by default. Use `--shell bash` for POSIX one-liners on Windows. The tool reports "command not found" separately from "gate failed", so a wrong shell is not mistaken for a failing gate.
 
 To run many mutations against a copy of a file instead of the original, use the staged runner:
 
@@ -81,7 +81,7 @@ Expected: the last line is `RESULT: PASS (15/15)` and the exit code is 0. The se
 - Restoring the file does not undo other side effects of your gate command, such as markers or caches it writes.
 - Only plain literal find/replace is supported. There is no automatic mutant generation.
 - A caught mutation shows that the gate can fail. It does not show that the gate compares the right things. `SKILL.md` section 2 lists four manual questions for that.
-- Tested only on Windows (cmd, PowerShell, Git Bash) with Python 3.14. Linux and macOS are not tested yet.
+- Tested with Python 3.14 on Windows (cmd, PowerShell, Git Bash) and on Linux (WSL2, self-test only). macOS is not tested.
 
 ## License
 
