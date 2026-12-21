@@ -47,7 +47,7 @@ Details:
 - `--find` is a literal string. Every occurrence in the file is replaced. If there is no occurrence, S1 fails.
 - The gate command runs in the directory you start the tool from.
 - Use `--expect-text` whenever you can. Without it, a gate that crashes for an unrelated reason (for example an import error) also counts as "caught".
-- For a gate that blocks or allows input (a guard, scanner or classification rule), make `--gate` run a violating input and a similar legitimate boundary input. Then S0 also shows the gate does not block valid input.
+- For a gate that blocks or allows input (a guard, scanner or classification rule), make `--gate` test both a violating input and a similar legitimate boundary input. Then S0 also shows the gate does not block valid input.
 - `--shell` picks the shell for the gate command: `cmd` on Windows and `bash` elsewhere by default. Use `--shell bash` for POSIX one-liners on Windows. The tool reports "command not found" separately from "gate failed", so a wrong shell is not mistaken for a failing gate.
 
 To run many mutations against a copy of a file instead of the original, use the staged runner:
