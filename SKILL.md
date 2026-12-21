@@ -45,7 +45,7 @@ Five steps. Any mismatch gives exit 1:
 | **S4** recheck | Gate exits 0 again after restore | FAIL: side effects remain |
 
 - **`finally` restore scope**: restore is attempted on normal completion and on handled exceptions. Restore after a forced kill or process abort is not guaranteed.
-- **Use `--expect-text` whenever possible.** Looking only at exit != 0 reads "died for another reason" as success (dependency errors and import failures also exit != 0).
+- **Use `--expect-text` whenever possible.** Looking only at exit != 0 reads "died for another reason" as success (dependency errors and import failures also exit != 0). For block/allow gates (guards, scanners, classification rules), put both a violating input and a similar legitimate boundary input in the `--gate` command, so S0 also confirms the gate does not block valid input.
 - **Prefer testing a copy.** If you test only a copy, record that the scope and the real (canonical) run were not checked. Mutate the canonical file only when allowed: confirm ownership and scope, keep a byte backup outside the harness, and compare bytes and hash against the backup afterwards. If someone else may be editing the target concurrently, test a copy.
 
 ### Shell dialects
